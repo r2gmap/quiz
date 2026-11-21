@@ -188,6 +188,39 @@ body.ai-mode { height: 100vh; height: 100dvh; overflow: hidden; }
   .subject-card:hover .tile { transform: translateY(-2px) scale(1.04); }
   .hist-card:hover { transform: translateY(-2px); }
 }
+
+/* ── Notification (toast) — self-contained, classes qn-* only; every colour comes from the theme variables ── */
+.qn-stack { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 10050; width: min(440px, calc(100vw - 24px));
+  display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.qn-slot { pointer-events: none; }
+.qn-toast { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; padding: 12px 14px 15px; border-radius: 18px; pointer-events: auto; touch-action: pan-x;
+  background: var(--panel); color: var(--text); border: 1px solid var(--accent-line); box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .55), 0 0 28px -10px var(--glow);
+  --qn-grad: var(--grad); --qn-ink: var(--accent-ink);
+  opacity: 0; transform: translateY(-14px) scale(.98); transition: opacity .24s cubic-bezier(.2, .8, .2, 1), transform .24s cubic-bezier(.2, .8, .2, 1); }
+.qn-toast.qn-show { opacity: 1; transform: none; transition-duration: .38s; }
+.qn-toast::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--qn-grad); opacity: .9; }
+.qn-tile { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--qn-ink); background: var(--qn-grad); box-shadow: 0 8px 18px -8px var(--glow); }
+.qn-tile .ic { width: 20px; height: 20px; }
+.qn-body { flex: 1; min-width: 0; text-align: start; }
+.qn-title { font-size: .92rem; font-weight: 600; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+.qn-msg { font-size: .9rem; line-height: 1.6; color: var(--text); overflow-wrap: anywhere; }
+.qn-title + .qn-msg { color: var(--muted); }
+.qn-x { position: relative; flex: none; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer;
+  transition: background-color .2s ease, color .2s ease; }
+.qn-x::after { content: ""; position: absolute; inset: -6px; }          /* 44px touch target around the 32px button */
+.qn-x .ic { width: 16px; height: 16px; }
+.qn-x:hover { color: var(--text); background: var(--surface-2); }
+.qn-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.qn-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--qn-grad); transform-origin: left; animation: qn-drain linear forwards; }
+@keyframes qn-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.qn-success { --qn-c1: var(--ok); --qn-c2: color-mix(in srgb, var(--ok) 68%, #000); --qn-grad: linear-gradient(135deg, var(--qn-c1), var(--qn-c2)); --qn-ink: #03140c; }
+.qn-error { --qn-c1: var(--bad); --qn-c2: color-mix(in srgb, var(--bad) 68%, #000); --qn-grad: linear-gradient(135deg, var(--qn-c1), var(--qn-c2)); --qn-ink: #fff; }
+.qn-warning { --qn-c1: #f5b942; --qn-c2: #f08a24; --qn-grad: linear-gradient(135deg, var(--qn-c1), var(--qn-c2)); --qn-ink: #2a1600; }
+@media (prefers-reduced-motion: reduce) {
+  .qn-toast { transform: none; transition: opacity .15s linear; }
+  .qn-toast.qn-show { transition-duration: .15s; }
+  .qn-bar { display: none; }
+}
 </style>
 </head>
 <body data-no-support>
@@ -311,11 +344,118 @@ const AI_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxDRCs1CauVVkub3r
 // =====================================================
 
 // ============================================================
+// ### NOTIFICATION ENGINE — redesigned toast (classes qn-*, styled in the <style> block above)
+//     Q.notify("text", seconds)  ·  Q.notify("text", seconds, { title, type: "info|success|warning|error", icon })
+//     Q.notify({ message, title, type, seconds, icon })   → returns { close() }
+// ============================================================
+(function () {
+  if (typeof Q === 'undefined') return;
+  const MAX = 3, DUP_MS = 2000, TYPES = ['info', 'success', 'warning', 'error'];
+  const ICONS = { info: 'bell', success: 'check', warning: 'alert', error: 'alert' };
+  const reduceMq = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  let stack = null; const list = [];                               // list = open toasts, newest first
+
+  const icon = name => { try { return Q.icon && /^[\w-]+$/.test(name) ? Q.icon(name) : ''; } catch (e) { return ''; } };
+  const mark = el => { try { if (Q.lang && Q.lang.mark) Q.lang.mark(el); } catch (e) {} };
+  function ensureStack() {
+    if (stack && stack.isConnected) return stack;
+    stack = document.createElement('div'); stack.className = 'qn-stack'; stack.setAttribute('aria-live', 'polite');
+    document.body.appendChild(stack); return stack;
+  }
+  // Moves the toasts smoothly (transform only) when one is added or removed
+  function flip(mutate) {
+    const slots = [].slice.call(stack.children), tops = slots.map(sl => sl.getBoundingClientRect().top);
+    mutate();
+    if (reduceMq.matches) return;
+    slots.forEach((sl, i) => {
+      if (!sl.isConnected) return;
+      const d = tops[i] - sl.getBoundingClientRect().top; if (!d) return;
+      sl.style.transition = 'none'; sl.style.transform = 'translateY(' + d + 'px)';
+      requestAnimationFrame(() => requestAnimationFrame(() => { sl.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1)'; sl.style.transform = ''; }));
+    });
+  }
+  function pause(t, why) {
+    t.holds[why] = true;
+    if (t.paused) return;
+    t.paused = true; clearTimeout(t.timer); t.left -= Date.now() - t.t0; t.bar.style.animationPlayState = 'paused';
+  }
+  function resume(t, why) {
+    delete t.holds[why];
+    if (!t.paused || t.closed || Object.keys(t.holds).length) return;
+    t.paused = false; t.t0 = Date.now(); t.bar.style.animationPlayState = 'running';
+    t.timer = setTimeout(() => dismiss(t), Math.max(0, t.left));
+  }
+  function run(t, ms) {                                              // (re)start the countdown + progress bar
+    clearTimeout(t.timer); t.left = ms; t.t0 = Date.now(); t.paused = false; t.holds = {}; t.shownAt = Date.now();
+    t.bar.style.animationName = 'none'; void t.bar.offsetWidth; t.bar.style.animationName = ''; t.bar.style.animationDuration = ms + 'ms'; t.bar.style.animationPlayState = 'running';
+    t.timer = setTimeout(() => dismiss(t), ms);
+    if (document.hidden) pause(t, 'hidden');
+  }
+  function dismiss(t, how) {
+    if (t.closed) return; t.closed = true; clearTimeout(t.timer);
+    const i = list.indexOf(t); if (i >= 0) list.splice(i, 1);
+    const el = t.el; let gone = false;
+    const remove = () => { if (gone) return; gone = true; clearTimeout(t.fb); flip(() => t.slot.remove()); };
+    el.addEventListener('transitionend', e => { if (e.target === el && e.propertyName === 'opacity') remove(); });
+    t.fb = setTimeout(remove, 450);                                  // safety net if no transition runs
+    if (how === 'swipe') { el.style.transition = 'transform .22s ease, opacity .22s ease'; el.style.transform = 'translateY(-120%)'; el.style.opacity = '0'; }
+    el.classList.remove('qn-show');
+  }
+  document.addEventListener('visibilitychange', () => list.slice().forEach(t => document.hidden ? pause(t, 'hidden') : resume(t, 'hidden')));
+
+  function notify(a, b, c) {
+    const o = (a && typeof a === 'object') ? a : Object.assign({}, (c && typeof c === 'object') ? c : {}, { message: a, seconds: b });
+    const message = o.message == null ? '' : String(o.message), title = o.title ? String(o.title) : '';
+    if (!message && !title) return { close() {} };
+    const type = TYPES.indexOf(o.type) < 0 ? 'info' : o.type;
+    let secs = Number(o.seconds); if (!isFinite(secs) || secs <= 0) secs = 5; secs = Math.min(30, Math.max(2, secs));
+
+    for (const t of list) {                                          // same message + type within 2 s → just restart the existing one
+      if (t.type === type && t.message === message && Date.now() - t.shownAt < DUP_MS) { run(t, secs * 1000); return { close() { dismiss(t); } }; }
+    }
+    ensureStack();
+    const slot = document.createElement('div'); slot.className = 'qn-slot';
+    const el = document.createElement('div'); el.className = 'qn-toast' + (type === 'info' ? '' : ' qn-' + type);
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status'); el.setAttribute('aria-atomic', 'true');
+    const tile = document.createElement('span'); tile.className = 'qn-tile'; tile.setAttribute('aria-hidden', 'true'); tile.innerHTML = icon(o.icon || ICONS[type]);
+    const body = document.createElement('div'); body.className = 'qn-body';
+    if (title) { const h = document.createElement('div'); h.className = 'qn-title'; h.setAttribute('dir', 'auto'); h.textContent = title; mark(h); body.appendChild(h); }
+    if (message) { const m = document.createElement('div'); m.className = 'qn-msg'; m.setAttribute('dir', 'auto'); m.textContent = message; mark(m); body.appendChild(m); }
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'qn-x'; x.setAttribute('aria-label', 'Close notification'); x.innerHTML = icon('x');
+    const bar = document.createElement('i'); bar.className = 'qn-bar'; bar.setAttribute('aria-hidden', 'true');
+    el.append(tile, body, x, bar); slot.appendChild(el);
+
+    const t = { el, slot, bar, type, message, holds: {}, closed: false }; list.unshift(t);
+    flip(() => stack.insertBefore(slot, stack.firstChild));
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (!t.closed) el.classList.add('qn-show'); }));
+    run(t, secs * 1000);
+    while (list.length > MAX) dismiss(list[list.length - 1]);        // at most 3 visible — the oldest leaves
+
+    el.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') pause(t, 'hover'); });
+    el.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') resume(t, 'hover'); });
+    el.addEventListener('focusin', () => pause(t, 'focus'));
+    el.addEventListener('focusout', e => { if (!el.contains(e.relatedTarget)) resume(t, 'focus'); });
+    el.addEventListener('click', () => dismiss(t));
+    el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); dismiss(t); } });
+    let y0 = null, dy = 0;                                           // touch: hold = pause · swipe up = dismiss
+    const end = () => { if (y0 == null) return; y0 = null; if (dy < -36) return dismiss(t, 'swipe'); if (dy) { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; } resume(t, 'touch'); };
+    el.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; dy = 0; pause(t, 'touch'); }, { passive: true });
+    el.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.min(0, e.touches[0].clientY - y0); if (dy) { el.style.transition = 'none'; el.style.transform = 'translateY(' + dy + 'px)'; el.style.opacity = String(Math.max(.2, 1 + dy / 120)); } }, { passive: true });
+    el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+
+    try { if (Q.ding) Q.ding(); } catch (e) {}                       // keeps the notification sound from ui.js
+    return { close() { dismiss(t); } };
+  }
+  Q.notify = notify;
+})();
+
+// ============================================================
 // ### NOTIFICATION — the message that pops up at the top of the page
 //     Remove the // in front of the line below, write your message,
 //     and the number is how many seconds it stays on screen.
 // ============================================================
 // Q.notify("لو عايزني هتلاقيني تحت", 6);
+// Q.notify("تم الحفظ بنجاح", 6, { title: "تمام", type: "success" });   // options form — type: info | success | warning | error, optional icon
 // ============================================================
 // ### END NOTIFICATION
 // ============================================================
@@ -423,6 +563,13 @@ histDetail.addEventListener('click', e => { if (e.target.closest('#hist-back')) 
   const empty = document.getElementById('ai-empty'), send = document.getElementById('ai-send');
   const chat = Q.chat;
 
+  // ### CHAT KEY — one random key per page load, sent with every question so the backend remembers the last exchanges of THIS chat window.
+  //     A reload empties the chat, so it also creates a new key (a fresh memory). Allowed characters: A-Z a-z 0-9 _ -   (8–64 long)
+  const CHAT_KEY = (function () {
+    try { const b = new Uint8Array(16); crypto.getRandomValues(b); return 'c_' + Array.prototype.map.call(b, x => x.toString(16).padStart(2, '0')).join(''); }
+    catch (e) { return 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
+  })();
+
   aiInput.addEventListener('input', () => chat.resize(aiInput));
   aiInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAIMsg(); } });
   send.addEventListener('click', sendAIMsg);
@@ -438,7 +585,7 @@ histDetail.addEventListener('click', e => { if (e.target.closest('#hist-back')) 
     aiInput.value = ''; chat.resize(aiInput); send.disabled = true;
     const typing = chat.typing(msgs);
 
-    fetch(AI_SCRIPT_URL + '?message=' + encodeURIComponent(text), { method: 'GET', headers: { 'Accept': 'application/json' } })
+    fetch(AI_SCRIPT_URL + '?message=' + encodeURIComponent(text) + '&chatkey=' + encodeURIComponent(CHAT_KEY), { method: 'GET', headers: { 'Accept': 'application/json' } })
       .then(res => res.text())
       .then(rawText => {
         typing.remove();
