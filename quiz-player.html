@@ -165,6 +165,23 @@ body { align-items: center; }
 .resume-actions { display: flex; gap: 10px; margin-top: 20px; }
 .resume-actions .btn { flex: 1; min-height: 48px; padding: 0 14px; }
 @media (max-width: 420px) { .resume-actions { flex-direction: column; } }
+
+/* Save star · exam timer · picked option (exam mode) */
+.q-top { gap: 10px; }
+#quiz-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qp-timer { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: .82rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-line); transition: color .3s ease, border-color .3s ease, background-color .3s ease; }
+.qp-timer .ic { width: 14px; height: 14px; }
+.qp-timer.warn { color: var(--bad); border-color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.qp-save { width: 36px; height: 36px; flex: none; }
+.qp-save .ic { width: 17px; height: 17px; transition: transform .3s var(--ease), fill .25s ease; }
+.qp-save[aria-pressed="true"] { color: #f6c90e; border-color: color-mix(in srgb, #f6c90e 55%, transparent); }
+.qp-save[aria-pressed="true"] .ic { fill: currentColor; }
+.qp-save.pop .ic { animation: qp-pop .4s var(--ease); }
+@keyframes qp-pop { 0% { transform: scale(1); } 45% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.option-btn.picked { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 16px -6px var(--glow); }
+.option-btn.picked .opt-letter { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.result-meta { color: var(--muted); font-size: .86rem; margin: -4px 0 14px; text-align: center; }
 </style>
 </head>
 <body data-no-support>
@@ -178,7 +195,9 @@ body { align-items: center; }
   <div class="q-card" id="quiz-screen">
     <div class="q-top">
       <span id="quiz-title" dir="auto">Quiz</span>
+      <span class="qp-timer" id="qp-timer" role="timer" hidden><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span id="qp-time">00:00</span></span>
       <span class="q-count" aria-live="polite"><span id="current-q-num">1</span> / <span id="total-q-num">?</span></span>
+      <button class="icon-btn qp-save" id="save-btn" type="button" aria-pressed="false" aria-label="Save question" title="Save question"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg></button>
     </div>
     <div class="progress-bar-wrap" role="presentation"><div class="progress-bar-fill" id="progress-bar"></div></div>
     <h2 id="question-text" dir="auto" tabindex="-1">Loading...</h2>
@@ -202,6 +221,7 @@ body { align-items: center; }
       <svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--accent-2)"/></linearGradient></defs><circle class="track" cx="60" cy="60" r="54"/><circle class="bar" id="score-bar" cx="60" cy="60" r="54"/></svg>
       <div id="score-circle" role="status">0%</div>
     </div>
+    <p class="result-meta" id="result-meta" hidden></p>
     <button class="btn" id="restart-btn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-redo"/></svg>Restart</button>
   </div>
   <div class="mistakes-side" id="mistakes-side"></div>
@@ -11332,14 +11352,15 @@ const quizDatabase = {
 
 
 let questions = [], currentIdx = 0, score = 0, answered = false, missed = [];
-let answers = [], order = [], quizSig = '';   // answers[i] = option picked for question i (null = not answered) · order = the shuffled order, saved so an unfinished quiz can continue
+let answers = [], order = [], quizSig = '';
+let examMode = false, deadline = 0, timerId = 0, startedAt = 0, timerMins = 0;   // Quick Review: exam mode + optional countdown   // answers[i] = option picked for question i (null = not answered) · order = the shuffled order, saved so an unfinished quiz can continue
 let currentQuiz = { id: '', title: '' };   // remembered so the finished quiz can be saved to the History
 const $ = id => document.getElementById(id);
 const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
 let modalOpener = null;
 
 // Exit: go back if there is history, otherwise to the subjects list
-$('exit-btn').onclick = () => { history.length > 1 ? history.back() : (location.href = 'index.html'); };
+$('exit-btn').onclick = () => { if (examMode && !$('result-screen').classList.contains('show') && !confirm('Leave the exam? Your answers will be lost.')) return; history.length > 1 ? history.back() : (location.href = 'index.html'); };
 $('next-btn').onclick = () => nextQuestion();
 $('prev-btn').onclick = () => prevQuestion();
 $('explain-btn').onclick = () => handleExplain();
@@ -11348,7 +11369,9 @@ $('restart-btn').onclick = () => location.reload();
 $('explain-modal').addEventListener('click', e => { if (e.target.id === 'explain-modal') closeModal(); });
 
 function init() {
-  const quizId = new URLSearchParams(location.search).get('quiz') || '';
+  const P = new URLSearchParams(location.search);
+  if (P.get('mix')) return initMix(P);   // Quick Review / practice saved questions
+  const quizId = P.get('quiz') || '';
   const data = quizDatabase[quizId];
 
   if (!data || !data.questions || !data.questions.length) {
@@ -11368,6 +11391,84 @@ function init() {
   if (saved && validSaved(saved, src)) askResume(saved, src);        // unfinished quiz → ask: continue or start over
   else { if (saved) clearProgress(); startFresh(src); }
 }
+
+// ### QUICK REVIEW — ?mix=<subject-id>&n=10|20&mode=practice|exam&t=<minutes>   ·   ?mix=saved&n=<count> practises the saved questions
+function initMix(P) {
+  const mix = P.get('mix'), n = Math.max(1, Math.min(30, +P.get('n') || 10));
+  let pool = [], title = 'Quick Review', subjName = '';
+  if (mix === 'saved') {
+    title = 'Saved questions';
+    pool = Q.saved.list().map(x => ({ q: x.q, options: x.options, correct: x.correct, explanation: x.explanation, source: x.source, image: x.image, imageAlt: x.imageAlt, _qid: x.quiz, _qt: x.qt }));
+  } else {
+    const sj = Q.subjects.find(z => z.id === mix);
+    if (sj) {
+      subjName = sj.name; title = 'Quick Review · ' + sj.name;
+      sj.quizzes.forEach(z => { const d = quizDatabase[z.id]; if (d && d.questions) d.questions.forEach(q => pool.push(Object.assign({}, q, { _qid: z.id, _qt: d.title || z.title }))); });
+    }
+  }
+  if (!pool.length) {
+    $('quiz-screen').innerHTML = '<div class="notfound">' + Q.icon('help') + '<h2>No questions yet</h2><p>There are no questions available for this review yet.</p><a class="btn" href="index.html">Back to subjects</a></div>';
+    return;
+  }
+  examMode = P.get('mode') === 'exam' && mix !== 'saved';
+  timerMins = examMode ? Math.max(0, Math.min(180, +P.get('t') || 0)) : 0;
+  order = pool.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, n);
+  questions = order.map(i => pool[i]);
+  answers = []; score = 0; missed = []; currentIdx = 0;
+  currentQuiz = { id: 'mix:' + mix, title: title + (examMode ? ' · Exam' : ''), mix: true, subject: subjName, url: 'quiz-player.html' + location.search };
+  $('quiz-title').textContent = currentQuiz.title; Q.lang.mark($('quiz-title'));
+  document.title = currentQuiz.title + ' · Quizzes';
+  $('total-q-num').textContent = questions.length;
+  startedAt = Date.now();
+  if (timerMins) {
+    deadline = startedAt + timerMins * 60000; $('qp-timer').hidden = false; tickTimer();
+    timerId = setInterval(tickTimer, 500);
+  }
+  loadQ(true);
+}
+function fmtTime(sec) { sec = Math.max(0, Math.round(sec)); return ('0' + Math.floor(sec / 60)).slice(-2) + ':' + ('0' + (sec % 60)).slice(-2); }
+function tickTimer() {
+  const left = Math.ceil((deadline - Date.now()) / 1000);
+  $('qp-time').textContent = fmtTime(left); $('qp-timer').classList.toggle('warn', left <= 60);
+  if (left <= 0) { clearInterval(timerId); if (!$('result-screen').classList.contains('show')) finish(); }   // time is up → the exam ends by itself
+}
+
+// Exam mode: no feedback while answering — pick (and change) an answer, move freely, see everything at the end
+function pick(i) {
+  answers[currentIdx] = i;
+  if (Q.streak) Q.streak.touch();
+  examPaint();
+}
+function examPaint() {
+  document.querySelectorAll('.option-btn').forEach((b, i) => { const on = answers[currentIdx] === i; b.classList.toggle('picked', on); b.setAttribute('aria-pressed', String(on)); });
+  $('progress-bar').style.transform = 'scaleX(' + (answers.filter(a => a != null).length / questions.length) + ')';
+  $('q-actions').hidden = false; $('next-btn').hidden = false; $('explain-btn').hidden = true;
+  $('next-btn').firstChild.nodeValue = currentIdx + 1 < questions.length ? 'Next' : 'Finish';
+}
+function tally() {
+  score = 0; missed = [];
+  questions.forEach((q, i) => {
+    const a = answers[i];
+    if (a === q.correct) score++;
+    else missed.push({ q: q.q, user: a == null ? '— (no answer)' : q.options[a], correct: q.options[q.correct], image: q.image || '' });
+  });
+}
+
+// ### SAVED — the star in the top-right of the card keeps the question in the Saved tab of the home page
+const saveBtn = $('save-btn');
+function qKey(q) { return Q.saved.key(q._qid || currentQuiz.id, q.q); }
+function refreshSave() {
+  const q = questions[currentIdx]; const on = !!q && Q.saved.has(qKey(q));
+  saveBtn.setAttribute('aria-pressed', String(on));
+  saveBtn.setAttribute('aria-label', on ? 'Remove from saved' : 'Save question'); saveBtn.title = on ? 'Remove from saved' : 'Save question';
+}
+saveBtn.onclick = () => {
+  const q = questions[currentIdx]; if (!q) return;
+  const qid = q._qid || currentQuiz.id, sj = Q.subjects.find(z => z.quizzes.some(x => x.id === qid));
+  Q.saved.toggle({ k: qKey(q), quiz: qid, qt: q._qt || currentQuiz.title, subject: sj ? sj.name : (currentQuiz.subject || ''), q: q.q, options: q.options, correct: q.correct,
+    explanation: q.explanation || '', source: q.source || '', image: q.image || '', imageAlt: q.imageAlt || '', t: Date.now() });
+  refreshSave(); saveBtn.classList.remove('pop'); void saveBtn.offsetWidth; saveBtn.classList.add('pop');
+};
 
 function startFresh(src) {
   order = src.map((_, i) => i).sort(() => Math.random() - 0.5);       // same random shuffle as before — the order is remembered in `order`
@@ -11394,7 +11495,7 @@ const PROGRESS_KEY = 'q-progress';
 function readProgress() { try { return JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}') || {}; } catch (e) { return {}; } }
 function writeProgress(all) { try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(all)); } catch (e) {} }
 function saveProgress() {
-  if (!currentQuiz.id || !answers.some(a => a != null)) return;      // nothing answered yet → nothing to continue
+  if (currentQuiz.mix || !currentQuiz.id || !answers.some(a => a != null)) return;   // Quick Review sets are not resumable      // nothing answered yet → nothing to continue
   const all = readProgress();
   all[currentQuiz.id] = { sig: quizSig, order: order, answers: answers, idx: currentIdx, t: Date.now() };
   writeProgress(all);
@@ -11474,18 +11575,21 @@ function loadQ(first) {
     b.type = 'button'; b.className = 'option-btn'; b.setAttribute('dir', 'auto');
     b.innerHTML = '<span class="opt-letter">' + letters[i] + '</span><span>' + opt + '</span>';
     Q.lang.mark(b, b.textContent);
-    b.onclick = () => check(i, b);
+    b.onclick = () => examMode ? pick(i) : check(i, b);
     frag.appendChild(b);
   });
   list.replaceChildren(frag);
   $('prev-btn').disabled = currentIdx === 0;
-  if (answers[currentIdx] != null) { answered = true; showResult(answers[currentIdx], false); }   // a question that was already solved: shown with the same answer
+  if (examMode) examPaint();
+  else if (answers[currentIdx] != null) { answered = true; showResult(answers[currentIdx], false); }   // a question that was already solved: shown with the same answer
+  refreshSave();
   if (!first) qt.focus({ preventScroll: true });
 }
 
 function check(idx, btn) {
   if (answered) return;
   answered = true;
+  if (Q.streak) Q.streak.touch();   // a day counts once a question is answered
   const q = questions[currentIdx];
   answers[currentIdx] = idx;
   if (idx === q.correct) {
@@ -11555,6 +11659,10 @@ $('ai-modal').addEventListener('click', e => { if (e.target.id === 'ai-modal') c
 window.addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'q-ai-close') closeAi(); });   // Esc pressed inside the chat
 
 function nextQuestion() {
+  if (examMode && currentIdx + 1 >= questions.length) {
+    const left = questions.filter((_, i) => answers[i] == null).length;
+    if (left && !confirm('You have ' + left + ' unanswered question' + (left > 1 ? 's' : '') + '. Finish anyway?')) return;
+  }
   currentIdx++;
   if (currentIdx < questions.length) { saveProgress(); loadQ(); }
   else finish();
@@ -11569,13 +11677,22 @@ function prevQuestion() {
 
 // ### HISTORY — every finished quiz is saved on this device and shown in the History tab of the home page
 function saveToHistory() {
-  const subj = Q.subjects.find(s => s.quizzes.some(z => z.id === currentQuiz.id));
-  Q.history.add({ t: Date.now(), quiz: currentQuiz.id, title: currentQuiz.title, subject: subj ? subj.name : '', score: score, total: questions.length, missed: missed });
+  const subj = currentQuiz.mix ? null : Q.subjects.find(s => s.quizzes.some(z => z.id === currentQuiz.id));
+  const entry = { t: Date.now(), quiz: currentQuiz.id, title: currentQuiz.title, subject: currentQuiz.mix ? (currentQuiz.subject || '') : (subj ? subj.name : ''), score: score, total: questions.length, missed: missed };
+  if (currentQuiz.url) entry.url = currentQuiz.url;   // Quick Review: the link used by "Retake"
+  Q.history.add(entry);
 }
 
 function finish() {
+  clearInterval(timerId);
+  if (examMode) tally();   // exam: the score is only worked out now
   clearProgress();   // finished → nothing left to continue
   saveToHistory();
+  if (currentQuiz.mix) {
+    const parts = [examMode ? 'Exam' : 'Practice'];
+    if (examMode && startedAt) parts.push(fmtTime(Math.min((Date.now() - startedAt) / 1000, timerMins ? timerMins * 60 : 1e9)) + (timerMins ? ' of ' + timerMins + ':00' : ' used'));
+    $('result-meta').textContent = parts.join(' · '); $('result-meta').hidden = false;
+  }
   $('main-quiz-container').hidden = true;
   const res = $('result-screen'); res.classList.add('show');
   const target = Math.round((score / questions.length) * 100);
