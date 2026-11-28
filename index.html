@@ -221,6 +221,23 @@ body.ai-mode { height: 100vh; height: 100dvh; overflow: hidden; }
   .qn-toast.qn-show { transition-duration: .15s; }
   .qn-bar { display: none; }
 }
+
+/* ── Saved tab ── */
+.sv-actions { display: flex; justify-content: center; margin-bottom: 6px; }
+.sv-group { color: var(--muted); font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; margin: 22px 0 10px; }
+.sv-card { padding: 16px 18px; border-radius: 18px; background: linear-gradient(145deg, var(--surface), transparent); border: 1px solid var(--line); margin-bottom: 12px; }
+.sv-q { font-weight: 600; line-height: 1.7; margin-bottom: 10px; overflow-wrap: anywhere; }
+.sv-opts { list-style: none; display: grid; gap: 6px; margin-bottom: 10px; }
+.sv-opts li { display: flex; gap: 10px; padding: 8px 12px; border-radius: 12px; font-size: .92rem; line-height: 1.6; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.sv-opts li i { font-style: normal; font-weight: 600; color: var(--muted); }
+.sv-opts li.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.sv-opts li.ok i { color: var(--ok); }
+.sv-exp { margin-bottom: 10px; font-size: .9rem; color: var(--muted); line-height: 1.7; }
+.sv-exp summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.sv-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sv-src { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.sv-rm { min-height: 38px; padding: 0 16px; font-size: .85rem; }
+@media (max-width: 480px) { #area-switch .ic { display: block; } #area-switch > button { padding: 0 10px; } }   /* 4 tabs on a phone: icons only (labels are hidden in ui.css) */
 </style>
 </head>
 <body data-no-support>
@@ -229,16 +246,18 @@ body.ai-mode { height: 100vh; height: 100dvh; overflow: hidden; }
 
 <header class="topbar">
   <div class="wrap topbar-in">
-    <span></span>
+    <span class="streak" id="streak-chip" hidden></span>
 
-    <div class="seg" id="area-switch" role="tablist" aria-label="Sections">
+    <div class="seg seg-4" id="area-switch" role="tablist" aria-label="Sections">
       <span class="seg-thumb" aria-hidden="true"></span>
-      <button role="tab" id="tab-subjects" aria-controls="view-subjects" aria-selected="true" data-view="subjects"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg>Subjects</button>
-      <button role="tab" id="tab-ai" aria-controls="view-ai" aria-selected="false" tabindex="-1" data-view="ai"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg>AI</button>
-      <button role="tab" id="tab-history" aria-controls="view-history" aria-selected="false" tabindex="-1" data-view="history"><svg class="ic" aria-hidden="true"><use href="#i-history"/></svg>History</button>
+      <button role="tab" id="tab-subjects" aria-controls="view-subjects" aria-selected="true" data-view="subjects" aria-label="Subjects"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><span class="lbl">Subjects</span></button>
+      <button role="tab" id="tab-ai" aria-controls="view-ai" aria-selected="false" tabindex="-1" data-view="ai" aria-label="AI"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg><span class="lbl">AI</span></button>
+      <button role="tab" id="tab-history" aria-controls="view-history" aria-selected="false" tabindex="-1" data-view="history" aria-label="History"><svg class="ic" aria-hidden="true"><use href="#i-history"/></svg><span class="lbl">History</span></button>
+      <button role="tab" id="tab-saved" aria-controls="view-saved" aria-selected="false" tabindex="-1" data-view="saved" aria-label="Saved"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg><span class="lbl">Saved</span></button>
     </div>
 
     <div class="top-actions">
+      <div data-features></div>
       <div data-theme-picker data-hint></div>
     </div>
   </div>
@@ -292,6 +311,15 @@ body.ai-mode { height: 100vh; height: 100dvh; overflow: hidden; }
       <header class="hist-title"><h1>History</h1><p id="hist-sub">The quizzes you finished on this device</p></header>
       <div id="hist-list"></div>
       <div id="hist-detail" hidden></div>
+    </div>
+  </section>
+
+  <!-- ═══ Saved ═══ -->
+  <section id="view-saved" role="tabpanel" aria-labelledby="tab-saved" hidden>
+    <div class="wrap hist-wrap">
+      <header class="hist-title"><h1>Saved</h1><p>Questions you starred while studying</p></header>
+      <div id="saved-actions"></div>
+      <div id="saved-list"></div>
     </div>
   </section>
 </main>
@@ -488,8 +516,8 @@ document.getElementById('subject-grid').innerHTML = Q.subjects.map((s, i) =>
 })();
 
 // ── Subjects | AI | History switch ──
-const ORDER = ['subjects', 'ai', 'history'];
-const views = { subjects: document.getElementById('view-subjects'), ai: document.getElementById('view-ai'), history: document.getElementById('view-history') };
+const ORDER = ['subjects', 'ai', 'history', 'saved'];
+const views = { subjects: document.getElementById('view-subjects'), ai: document.getElementById('view-ai'), history: document.getElementById('view-history'), saved: document.getElementById('view-saved') };
 const aiInput = document.getElementById('ai-input');
 const switchCtl = Q.seg(document.getElementById('area-switch'), (i, tab) => setView(tab.dataset.view, true));
 
@@ -500,11 +528,12 @@ function setView(name, fromUser) {
   const v = views[name]; v.classList.remove('view-in'); void v.offsetWidth; v.classList.add('view-in');
   document.documentElement.dataset.area = ai ? 'ai' : 'subjects';
   document.body.classList.toggle('ai-mode', ai);
-  document.title = ai ? 'Quizzes AI' : name === 'history' ? 'History · Quizzes' : 'Quizzes';
+  document.title = ai ? 'Quizzes AI' : name === 'history' ? 'History · Quizzes' : name === 'saved' ? 'Saved · Quizzes' : 'Quizzes';
   if (!fromUser) switchCtl.select(ORDER.indexOf(name), false, true);
   if (history.replaceState) history.replaceState(null, '', name !== 'subjects' ? '#' + name : location.pathname + location.search.replace(/[?&]ask=[^&]*/, ''));
   if (ai && fromUser) aiInput.focus({ preventScroll: true });
   if (name === 'history') renderHistory();
+  if (name === 'saved') renderSaved();
 }
 window.addEventListener('hashchange', () => setView(location.hash.slice(1)));
 
@@ -536,7 +565,7 @@ function openAttempt(i) {
   histList.hidden = true; histDetail.hidden = false;
   histDetail.innerHTML =
     '<div class="hist-top"><button class="back" type="button" id="hist-back">' + Q.icon('back') + '<span>History</span></button>' +
-      '<a class="btn btn-ghost" href="quiz-player.html?quiz=' + encodeURIComponent(a.quiz) + '">' + Q.icon('redo') + 'Retake</a></div>' +
+      '<a class="btn btn-ghost" href="' + (a.url ? Q.esc(a.url) : 'quiz-player.html?quiz=' + encodeURIComponent(a.quiz)) + '">' + Q.icon('redo') + 'Retake</a></div>' +
     '<div class="hist-sum"><h2 dir="auto">' + Q.esc(a.title || a.quiz) + '</h2><p dir="auto">' + Q.esc((a.subject ? a.subject + ' · ' : '') + fmtDate(a.t)) + '</p></div>' +
     '<div class="hist-pills"><span>' + pct + '%</span><span class="ok">' + a.score + ' / ' + a.total + ' correct</span>' + (missed.length ? '<span class="bad">' + missed.length + ' wrong</span>' : '') + '</div>' +
     (missed.length
@@ -556,6 +585,40 @@ histList.addEventListener('click', e => {
   if (e.target.closest('#hist-clear') && confirm('Delete all your quiz history from this device?')) { Q.history.clear(); renderHistory(); }
 });
 histDetail.addEventListener('click', e => { if (e.target.closest('#hist-back')) renderHistory(); });
+
+// ── Saved: questions starred in the quiz (by quiz-player.html), grouped by subject ──
+const savedList = document.getElementById('saved-list'), savedActions = document.getElementById('saved-actions');
+function renderSaved() {
+  const items = Q.saved.list();
+  savedActions.innerHTML = items.length ? '<a class="btn" href="quiz-player.html?mix=saved&n=' + Math.min(20, items.length) + '">' + Q.icon('play', 'ic-fill') + 'Practice saved (' + Math.min(20, items.length) + ')</a>' : '';
+  savedActions.className = 'sv-actions';
+  if (!items.length) {
+    savedList.innerHTML = '<div class="hist-empty"><span class="tile">' + Q.icon('star') + '</span><b>Nothing saved yet</b><span>Tap the star on a question while you study and it will be kept here.</span></div>';
+    return;
+  }
+  const groups = {}; items.forEach(it => { (groups[it.subject || 'Other'] = groups[it.subject || 'Other'] || []).push(it); });
+  savedList.innerHTML = Object.keys(groups).map(g => '<div class="sv-group" dir="auto">' + Q.esc(g) + '</div>' + groups[g].map(it =>
+    '<article class="sv-card" data-k="' + Q.esc(it.k) + '"><div class="sv-q" dir="auto">' + Q.esc(it.q) + '</div>' +
+    '<ul class="sv-opts">' + it.options.map((o, i) => '<li dir="auto" class="' + (i === it.correct ? 'ok' : '') + '"><i>' + 'ABCDEF'[i] + '</i><span>' + o + '</span></li>').join('') + '</ul>' +
+    (it.explanation ? '<details class="sv-exp"><summary>Explanation</summary><div dir="auto">' + it.explanation + '</div></details>' : '') +
+    '<div class="sv-foot"><span class="sv-src" dir="auto">' + Q.esc(it.qt || '') + '</span><button class="btn btn-ghost sv-rm" type="button">Remove</button></div></article>').join('')).join('');
+  savedList.querySelectorAll('[dir="auto"]').forEach(el => Q.lang.mark(el));
+}
+savedList.addEventListener('click', e => {
+  const b = e.target.closest('.sv-rm'); if (!b) return;
+  const k = b.closest('.sv-card').dataset.k, it = Q.saved.list().find(x => x.k === k);
+  if (it) { Q.saved.toggle(it); renderSaved(); }
+});
+
+// ── Daily streak chip (top-left) ──
+function renderStreak() {
+  const el = document.getElementById('streak-chip'); if (!el) return;
+  const s = Q.streak.get(); el.hidden = false; el.className = 'streak' + (s.today ? ' on' : '');
+  el.innerHTML = Q.icon('flame') + '<b>' + s.count + '</b>';
+  el.title = s.today ? s.count + '-day streak — you studied today' : s.count ? s.count + '-day streak — answer a question today to keep it' : 'Answer a question today to start a streak';
+  el.setAttribute('aria-label', el.title);
+}
+renderStreak(); window.addEventListener('pageshow', renderStreak);
 
 // ── AI chat ──
 (function () {
@@ -606,48 +669,53 @@ histDetail.addEventListener('click', e => { if (e.target.closest('#hist-back')) 
 // ══════════ ### FEEDBACK POPUP — logic (texts & stars are in the #rating-overlay HTML above) ══════════
 // Rating + mobile-app answer + suggestion → Formspree.  Device / browser info → Telegram (same bot as Support), linked by the same id.
 // Rated users never see it again. Everyone else sees it on every visit; it closes by itself after 8 s of no activity (it waits while the user is typing).
-(function () {
-  if (!document.getElementById('rating-overlay')) return;   // the popup is switched off in the HTML → nothing to set up
-  const STORAGE_KEY = 'quizzes_user_rated_v2';
-  if (localStorage.getItem(STORAGE_KEY)) { document.getElementById('rating-overlay').remove(); return; }
+// (function () {
+//   if (!document.getElementById('rating-overlay')) return;   // the popup is switched off in the HTML → nothing to set up
+//   const STORAGE_KEY = 'quizzes_user_rated_v2';
+//   if (localStorage.getItem(STORAGE_KEY)) { document.getElementById('rating-overlay').remove(); return; }
 
-  const AUTO_CLOSE_MS = 8000;
-  const overlay = document.getElementById('rating-overlay');
-  const popup = document.getElementById('rating-popup');
-  const closeBtn = document.getElementById('rating-close-btn');
-  const stars = document.querySelectorAll('#star-row .star');
-  const appBtns = document.querySelectorAll('#app-choice .app-opt');
-  const submitBtn = document.getElementById('rating-submit-btn');
-  const suggestion = document.getElementById('rating-suggestion');
-  const formContent = document.getElementById('rating-form-content');
-  const thankYou = document.getElementById('rating-thankyou');
-  const starLabel = document.getElementById('rating-star-label');
-  const starLabels = ['Poor 😕', 'Fair 🙂', 'Good 👍', 'Great 😊', 'Excellent! 🎉'];
-  let selectedRating = 0, selectedApp = '', lastFocus = null, idleTimer = 0, submitted = false;
+//   const AUTO_CLOSE_MS = 8000;
+//   const overlay = document.getElementById('rating-overlay');
+//   const popup = document.getElementById('rating-popup');
+//   const closeBtn = document.getElementById('rating-close-btn');
+//   const stars = document.querySelectorAll('#star-row .star');
+//   const appBtns = document.querySelectorAll('#app-choice .app-opt');
+//   const submitBtn = document.getElementById('rating-submit-btn');
+//   const suggestion = document.getElementById('rating-suggestion');
+//   const formContent = document.getElementById('rating-form-content');
+//   const thankYou = document.getElementById('rating-thankyou');
+//   const starLabel = document.getElementById('rating-star-label');
+//   const starLabels = ['Poor 😕', 'Fair 🙂', 'Good 👍', 'Great 😊', 'Excellent! 🎉'];
+//   let selectedRating = 0, selectedApp = '', lastFocus = null, idleTimer = 0, submitted = false;
 
-  popup.querySelectorAll('.app-q, .rating-note').forEach(el => Q.lang.mark(el));
+//   popup.querySelectorAll('.app-q, .rating-note').forEach(el => Q.lang.mark(el));
 
-  // 8 s countdown — restarts on every touch / key press, and never closes while the user is writing
-  function armTimer() {
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => {
-      if (!overlay.classList.contains('visible') || submitted) return;
-      if (document.activeElement === suggestion || suggestion.value.trim()) return armTimer();
-      closePopup();
-    }, AUTO_CLOSE_MS);
-  }
-  ['pointerdown', 'touchstart', 'keydown', 'input', 'focusin', 'wheel'].forEach(ev =>
-    popup.addEventListener(ev, () => { if (!submitted) armTimer(); }, { passive: true }));
+//   // 8 s countdown — restarts on every touch / key press, and never closes while the user is writing
+//   function armTimer() {
+//     clearTimeout(idleTimer);
+//     idleTimer = setTimeout(() => {
+//       if (!overlay.classList.contains('visible') || submitted) return;
+//       if (document.activeElement === suggestion || suggestion.value.trim()) return armTimer();
+//       closePopup();
+//     }, AUTO_CLOSE_MS);
+//   }
+//   ['pointerdown', 'touchstart', 'keydown', 'input', 'focusin', 'wheel'].forEach(ev =>
+//     popup.addEventListener(ev, () => { if (!submitted) armTimer(); }, { passive: true }));
 
-  setTimeout(() => { lastFocus = document.activeElement; overlay.classList.add('visible'); closeBtn.focus(); armTimer(); }, 1000);
-  function closePopup() { clearTimeout(idleTimer); overlay.classList.remove('visible'); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
-  function refreshSubmit() { submitBtn.disabled = !(selectedRating > 0 && suggestion.value.trim().length >= 3); }
-  function paint() { stars.forEach(s => s.classList.toggle('selected', +s.dataset.value <= selectedRating)); }
+//   Q.ratingPending = true;   // popup order: New Features → this rating popup → the style hint (ui.js waits for Q.ratingPending)
+//   const showRating = () => {
+//     if (document.querySelector('#features-modal.open')) return setTimeout(showRating, 400);
+//     lastFocus = document.activeElement; overlay.classList.add('visible'); closeBtn.focus(); armTimer();
+//   };
+//   setTimeout(showRating, 1000);
+//   function closePopup() { Q.ratingPending = false; clearTimeout(idleTimer); overlay.classList.remove('visible'); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+//   function refreshSubmit() { submitBtn.disabled = !(selectedRating > 0 && suggestion.value.trim().length >= 3); }
+//   function paint() { stars.forEach(s => s.classList.toggle('selected', +s.dataset.value <= selectedRating)); }
 
-  closeBtn.addEventListener('click', closePopup);
-  overlay.addEventListener('click', e => { if (e.target === overlay) closePopup(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && overlay.classList.contains('visible')) closePopup(); });
-  suggestion.addEventListener('input', refreshSubmit);
+//   closeBtn.addEventListener('click', closePopup);
+//   overlay.addEventListener('click', e => { if (e.target === overlay) closePopup(); });
+//   document.addEventListener('keydown', e => { if (e.key === 'Escape' && overlay.classList.contains('visible')) closePopup(); });
+//   suggestion.addEventListener('input', refreshSubmit);
 
   stars.forEach(star => {
     const val = +star.dataset.value;
