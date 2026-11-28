@@ -158,6 +158,8 @@
     palette: '<circle cx="13.5" cy="6.5" r=".6" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".6" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".6" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".6" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2Z"/>',
     history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>',
     bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
     leave: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     bellring: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0M2 8c0-2.2.7-4.3 2-6M22 8a10 10 0 0 0-2-6"/>',
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3ZM12 9v4M12 17h.01"/>',
@@ -359,7 +361,7 @@
       var tryShow = function () {
         var r = document.getElementById('rating-overlay');
         if (hintOff) return;
-        if (r && r.classList.contains('visible')) return setTimeout(tryShow, 700);
+        if ((r && r.classList.contains('visible')) || (Q.popupBusy && Q.popupBusy())) return setTimeout(tryShow, 700);   // order: New Features → rating → this message
         hint.classList.add('show');
         hintTimer = setTimeout(hideHint, 4000);                       // disappears by itself after 4 seconds if X wasn't pressed
         document.cookie = HINT_COOKIE + '=1; path=/; SameSite=Lax';   // no expiry = deleted when the browser closes
@@ -379,6 +381,79 @@
     },
     clear: function () { try { localStorage.removeItem('q-history'); } catch (e) {} }
   };
+
+  /* ── Saved questions: the star on a question; the list is shown in the Saved tab of the home page ── */
+  Q.saved = {
+    key: function (quiz, text) { var h = 5381, s = String(text); for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return quiz + '|' + (h >>> 0).toString(36); },
+    list: function () { try { return JSON.parse(localStorage.getItem('q-saved') || '[]') || []; } catch (e) { return []; } },
+    has: function (k) { return Q.saved.list().some(function (x) { return x.k === k; }); },
+    toggle: function (item) {                       // returns true when the question is saved after the call
+      var l = Q.saved.list(), i = -1; l.forEach(function (x, j) { if (x.k === item.k) i = j; });
+      if (i >= 0) l.splice(i, 1); else l.unshift(item);
+      try { localStorage.setItem('q-saved', JSON.stringify(l.slice(0, 300))); } catch (e) {}
+      return i < 0;
+    }
+  };
+
+  /* ── Daily streak: a day counts as soon as one question is answered ── */
+  (function () {
+    var KEY = 'q-streak';
+    function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+    function read() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } }
+    function yesterday() { var n = new Date(); return ymd(new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1)); }
+    Q.streak = {
+      touch: function () {
+        var s = read(), today = ymd(new Date()); if (s.last === today) return s;
+        s.count = s.last === yesterday() ? (s.count || 0) + 1 : 1; s.last = today; s.best = Math.max(s.best || 0, s.count);
+        try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
+        return s;
+      },
+      get: function () {                            // count is 0 once a day was missed
+        var s = read(), today = ymd(new Date()), alive = s.last === today || s.last === yesterday();
+        return { count: alive ? (s.count || 0) : 0, today: s.last === today, best: s.best || 0 };
+      }
+    };
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════════
+     ### NEW FEATURES — the "What's new" popup (home page). Shown once per `version`, and again from the ✦ button in the top bar.
+     Add news by editing `items` and changing `version` (everyone sees the popup once more).   icon = any icon name of the sprite
+     ═══════════════════════════════════════════════════════════════════════ */
+  Q.features = {
+    version: '2026-12-a',
+    title: 'New Features',
+    items: [
+      { icon: 'zap', title: 'Quick Review', text: 'Mix questions from every quiz of a subject — as practice, or as a timed exam.' },
+      { icon: 'star', title: 'Save questions', text: 'Tap the star on any question. Your saved questions live in the new Saved tab.' },
+      { icon: 'flame', title: 'Daily streak', text: 'Answer a question every day to keep your flame alive.' },
+      { icon: 'history', title: 'Pick up where you stopped', text: 'Unfinished quizzes continue from the same question, and Back takes you to the previous one.' }
+    ]
+  };
+  /* Popup order on the home page: New Features → rating → style hint. The rating popup sets Q.ratingPending while it still has to appear. */
+  Q.popupBusy = function () { return !!document.querySelector('#features-modal.open') || !!Q.ratingPending; };
+  function mountFeatures(box) {
+    var F = Q.features, KEY = 'q-features-seen', seen = ''; try { seen = localStorage.getItem(KEY) || ''; } catch (_) {}
+    box.innerHTML = '<button class="icon-btn qf-btn" type="button" aria-label="What\'s new" aria-haspopup="dialog">' + Q.icon('sparkles') + '<i class="qf-dot" hidden></i></button>';
+    var btn = box.querySelector('.qf-btn'), dot = box.querySelector('.qf-dot');
+    var m = document.createElement('div'); m.className = 'qf-overlay'; m.id = 'features-modal';
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qf-title');
+    m.innerHTML = '<div class="qf-box"><div class="qf-head"><span class="qf-badge">' + Q.icon('sparkles') + '</span><h2 id="qf-title"></h2>' +
+      '<button class="icon-btn qf-x" type="button" aria-label="Close">' + Q.icon('x') + '</button></div><ul class="qf-list"></ul><button class="btn qf-ok" type="button">Got it</button></div>';
+    document.body.appendChild(m);
+    m.querySelector('#qf-title').textContent = F.title;
+    var ul = m.querySelector('.qf-list');
+    F.items.forEach(function (it) {
+      var li = document.createElement('li'); li.innerHTML = '<span class="qf-ico">' + Q.icon(it.icon) + '</span><div><b></b><p></p></div>';
+      var b = li.querySelector('b'), p = li.querySelector('p'); b.textContent = it.title; p.textContent = it.text; Q.lang.mark(b); Q.lang.mark(p); ul.appendChild(li);
+    });
+    var opener = null;
+    function open() { opener = document.activeElement; m.classList.add('open'); setTimeout(function () { m.querySelector('.qf-ok').focus(); }, 40); }
+    function close() { m.classList.remove('open'); try { localStorage.setItem(KEY, F.version); } catch (_) {} dot.hidden = true; if (opener && opener.focus) opener.focus(); }
+    btn.addEventListener('click', open);
+    m.addEventListener('click', function (e) { if (e.target === m || e.target.closest('.qf-x') || e.target.closest('.qf-ok')) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && m.classList.contains('open')) close(); });
+    if (seen !== F.version) { dot.hidden = false; setTimeout(open, 700); }
+  }
 
   /* ── Segmented / tab controls with roving tabindex + arrow keys ── */
   Q.seg = function (el, onSelect) {
@@ -559,5 +634,6 @@
     Q.bg();
     if (!document.body.hasAttribute('data-no-support')) mountSupport();   // pages with <body data-no-support> get no support button
     document.querySelectorAll('[data-theme-picker]').forEach(mountThemePicker);
+    document.querySelectorAll('[data-features]').forEach(mountFeatures);
   });
 })();
