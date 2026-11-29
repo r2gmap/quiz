@@ -669,53 +669,53 @@ renderStreak(); window.addEventListener('pageshow', renderStreak);
 // ══════════ ### FEEDBACK POPUP — logic (texts & stars are in the #rating-overlay HTML above) ══════════
 // Rating + mobile-app answer + suggestion → Formspree.  Device / browser info → Telegram (same bot as Support), linked by the same id.
 // Rated users never see it again. Everyone else sees it on every visit; it closes by itself after 8 s of no activity (it waits while the user is typing).
-// (function () {
-//   if (!document.getElementById('rating-overlay')) return;   // the popup is switched off in the HTML → nothing to set up
-//   const STORAGE_KEY = 'quizzes_user_rated_v2';
-//   if (localStorage.getItem(STORAGE_KEY)) { document.getElementById('rating-overlay').remove(); return; }
+(function () {
+  if (!document.getElementById('rating-overlay')) return;   // the popup is switched off in the HTML → nothing to set up
+  const STORAGE_KEY = 'quizzes_user_rated_v2';
+  if (localStorage.getItem(STORAGE_KEY)) { document.getElementById('rating-overlay').remove(); return; }
 
-//   const AUTO_CLOSE_MS = 8000;
-//   const overlay = document.getElementById('rating-overlay');
-//   const popup = document.getElementById('rating-popup');
-//   const closeBtn = document.getElementById('rating-close-btn');
-//   const stars = document.querySelectorAll('#star-row .star');
-//   const appBtns = document.querySelectorAll('#app-choice .app-opt');
-//   const submitBtn = document.getElementById('rating-submit-btn');
-//   const suggestion = document.getElementById('rating-suggestion');
-//   const formContent = document.getElementById('rating-form-content');
-//   const thankYou = document.getElementById('rating-thankyou');
-//   const starLabel = document.getElementById('rating-star-label');
-//   const starLabels = ['Poor 😕', 'Fair 🙂', 'Good 👍', 'Great 😊', 'Excellent! 🎉'];
-//   let selectedRating = 0, selectedApp = '', lastFocus = null, idleTimer = 0, submitted = false;
+  const AUTO_CLOSE_MS = 8000;
+  const overlay = document.getElementById('rating-overlay');
+  const popup = document.getElementById('rating-popup');
+  const closeBtn = document.getElementById('rating-close-btn');
+  const stars = document.querySelectorAll('#star-row .star');
+  const appBtns = document.querySelectorAll('#app-choice .app-opt');
+  const submitBtn = document.getElementById('rating-submit-btn');
+  const suggestion = document.getElementById('rating-suggestion');
+  const formContent = document.getElementById('rating-form-content');
+  const thankYou = document.getElementById('rating-thankyou');
+  const starLabel = document.getElementById('rating-star-label');
+  const starLabels = ['Poor 😕', 'Fair 🙂', 'Good 👍', 'Great 😊', 'Excellent! 🎉'];
+  let selectedRating = 0, selectedApp = '', lastFocus = null, idleTimer = 0, submitted = false;
 
-//   popup.querySelectorAll('.app-q, .rating-note').forEach(el => Q.lang.mark(el));
+  popup.querySelectorAll('.app-q, .rating-note').forEach(el => Q.lang.mark(el));
 
-//   // 8 s countdown — restarts on every touch / key press, and never closes while the user is writing
-//   function armTimer() {
-//     clearTimeout(idleTimer);
-//     idleTimer = setTimeout(() => {
-//       if (!overlay.classList.contains('visible') || submitted) return;
-//       if (document.activeElement === suggestion || suggestion.value.trim()) return armTimer();
-//       closePopup();
-//     }, AUTO_CLOSE_MS);
-//   }
-//   ['pointerdown', 'touchstart', 'keydown', 'input', 'focusin', 'wheel'].forEach(ev =>
-//     popup.addEventListener(ev, () => { if (!submitted) armTimer(); }, { passive: true }));
+  // 8 s countdown — restarts on every touch / key press, and never closes while the user is writing
+  function armTimer() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (!overlay.classList.contains('visible') || submitted) return;
+      if (document.activeElement === suggestion || suggestion.value.trim()) return armTimer();
+      closePopup();
+    }, AUTO_CLOSE_MS);
+  }
+  ['pointerdown', 'touchstart', 'keydown', 'input', 'focusin', 'wheel'].forEach(ev =>
+    popup.addEventListener(ev, () => { if (!submitted) armTimer(); }, { passive: true }));
 
-//   Q.ratingPending = true;   // popup order: New Features → this rating popup → the style hint (ui.js waits for Q.ratingPending)
-//   const showRating = () => {
-//     if (document.querySelector('#features-modal.open')) return setTimeout(showRating, 400);
-//     lastFocus = document.activeElement; overlay.classList.add('visible'); closeBtn.focus(); armTimer();
-//   };
-//   setTimeout(showRating, 1000);
-//   function closePopup() { Q.ratingPending = false; clearTimeout(idleTimer); overlay.classList.remove('visible'); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
-//   function refreshSubmit() { submitBtn.disabled = !(selectedRating > 0 && suggestion.value.trim().length >= 3); }
-//   function paint() { stars.forEach(s => s.classList.toggle('selected', +s.dataset.value <= selectedRating)); }
+  Q.ratingPending = true;   // popup order: New Features → this rating popup → the style hint (ui.js waits for Q.ratingPending)
+  const showRating = () => {
+    if (document.querySelector('#features-modal.open')) return setTimeout(showRating, 400);
+    lastFocus = document.activeElement; overlay.classList.add('visible'); closeBtn.focus(); armTimer();
+  };
+  setTimeout(showRating, 1000);
+  function closePopup() { Q.ratingPending = false; clearTimeout(idleTimer); overlay.classList.remove('visible'); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+  function refreshSubmit() { submitBtn.disabled = !(selectedRating > 0 && suggestion.value.trim().length >= 3); }
+  function paint() { stars.forEach(s => s.classList.toggle('selected', +s.dataset.value <= selectedRating)); }
 
-//   closeBtn.addEventListener('click', closePopup);
-//   overlay.addEventListener('click', e => { if (e.target === overlay) closePopup(); });
-//   document.addEventListener('keydown', e => { if (e.key === 'Escape' && overlay.classList.contains('visible')) closePopup(); });
-//   suggestion.addEventListener('input', refreshSubmit);
+  closeBtn.addEventListener('click', closePopup);
+  overlay.addEventListener('click', e => { if (e.target === overlay) closePopup(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && overlay.classList.contains('visible')) closePopup(); });
+  suggestion.addEventListener('input', refreshSubmit);
 
   stars.forEach(star => {
     const val = +star.dataset.value;
