@@ -160,6 +160,9 @@
     bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
     flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
     clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+    volume: '<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+    volumex: '<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6M16 9l6 6"/>',
     leave: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     bellring: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0M2 8c0-2.2.7-4.3 2-6M22 8a10 10 0 0 0-2-6"/>',
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3ZM12 9v4M12 17h.01"/>',
@@ -328,18 +331,12 @@
       '<button class="icon-btn" type="button" aria-label="Choose a style" aria-haspopup="true" aria-expanded="false">' + Q.icon('palette') + '</button>' +
       '<div class="theme-pop" role="radiogroup" aria-label="Site style">' + Q.themes.map(function (t) {
         return '<button class="swatch" type="button" role="radio" aria-checked="false" data-id="' + t.id + '" aria-label="' + t.label + '" style="--c1:' + t.swatch[0] + ';--c2:' + t.swatch[1] + ';--c3:' + t.swatch[2] + '"><i></i></button>';
-      }).join('') + '</div>' +
-      '<div class="theme-hint" role="status"><button class="hint-x" type="button" aria-label="Close message">' + Q.icon('x') + '</button><span dir="auto"> اختار الاستايل اللي يعجبك من هنا</span></div>';
-    var btn = box.querySelector('.icon-btn'), pop = box.querySelector('.theme-pop'), hint = box.querySelector('.theme-hint');
+      }).join('') + '</div>';
+    var btn = box.querySelector('.icon-btn'), pop = box.querySelector('.theme-pop');
     var swatches = [].slice.call(pop.querySelectorAll('.swatch'));
-    Q.lang.mark(hint.querySelector('span'));
     function mark() { swatches.forEach(function (s) { s.setAttribute('aria-checked', String(s.dataset.id === Q.theme.get())); }); }
     function isOpen() { return pop.classList.contains('open'); }
-    var hintTimer = 0;
-    function hideHint() { clearTimeout(hintTimer); hint.classList.remove('show'); }
-    var hintOff = false;                                       // set once the user opened the list or closed the message
-    function closeHint() { hintOff = true; hideHint(); }   // X just removes it for this visit — it comes back every time the site is opened
-    function open() { closeHint(); pop.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); mark(); }
+    function open() { pop.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); mark(); }
     function close(refocus) { pop.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); if (refocus) btn.focus(); }
     btn.addEventListener('click', function () { isOpen() ? close() : open(); });
     pop.addEventListener('click', function (e) { var s = e.target.closest('.swatch'); if (s) { Q.theme.set(s.dataset.id); mark(); } });
@@ -350,24 +347,7 @@
     });
     document.addEventListener('click', function (e) { if (isOpen() && !box.contains(e.target)) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen()) close(true); });
-    hint.addEventListener('click', function (e) { if (e.target.closest('.hint-x')) return closeHint(); open(); });
     mark();
-
-    // ### THEME HINT — appears EVERY time the page opens (not only the first visit) until the user closes it with X.
-    // It waits while the rating window is open.
-       // ### THEME HINT — home page only, once per browser session
-    var HINT_COOKIE = 'q_style_hint';
-    if (box.hasAttribute('data-hint') && document.cookie.indexOf(HINT_COOKIE + '=1') === -1) {
-      var tryShow = function () {
-        var r = document.getElementById('rating-overlay');
-        if (hintOff) return;
-        if ((r && r.classList.contains('visible')) || (Q.popupBusy && Q.popupBusy())) return setTimeout(tryShow, 700);   // order: New Features → rating → this message
-        hint.classList.add('show');
-        hintTimer = setTimeout(hideHint, 4000);                       // disappears by itself after 4 seconds if X wasn't pressed
-        document.cookie = HINT_COOKIE + '=1; path=/; SameSite=Lax';   // no expiry = deleted when the browser closes
-      };
-      setTimeout(tryShow, 1200);
-    }
   }
   
 
@@ -420,39 +400,59 @@
      Add news by editing `items` and changing `version` (everyone sees the popup once more).   icon = any icon name of the sprite
      ═══════════════════════════════════════════════════════════════════════ */
   Q.features = {
-    version: '2026-12-a',
+    version: '2026-12-b',
+    auto: false,   // false = the popup never opens by itself (the intro video replaces it); it only opens when someone taps the gift button. true = also opens once per visit.
     title: 'New Features',
     items: [
-      { icon: 'zap', title: 'Quick Review', text: 'Mix questions from every quiz of a subject — as practice, or as a timed exam.' },
-      { icon: 'star', title: 'Save questions', text: 'Tap the star on any question. Your saved questions live in the new Saved tab.' },
-      { icon: 'flame', title: 'Daily streak', text: 'Answer a question every day to keep your flame alive.' },
-      { icon: 'history', title: 'Pick up where you stopped', text: 'Unfinished quizzes continue from the same question, and Back takes you to the previous one.' }
+      { icon: 'zap', title: 'Quick Review', text: 'اختبر نفسك بأسئلة متنوعة من كل كويزات المادة — تمرين عادي أو امتحان بتايمر.' },
+      { icon: 'star', title: 'Save Questions', text: 'دوس على النجمة في أي سؤال وهتلاقيه محفوظ في تاب Saved.' },
+      { icon: 'history', title: 'Resume & Back', text: 'أي كويز مخلصتوش بتكمّله من السؤال اللي وقفت عنده، وتقدر ترجع للسؤال اللي فات.' },
+      { icon: 'flame', title: 'Daily Streak', text: '' }
     ]
   };
-  /* Popup order on the home page: New Features → rating → style hint. The rating popup sets Q.ratingPending while it still has to appear. */
-  Q.popupBusy = function () { return !!document.querySelector('#features-modal.open') || !!Q.ratingPending; };
-  function mountFeatures(box) {
-    var F = Q.features, KEY = 'q-features-seen', seen = ''; try { seen = localStorage.getItem(KEY) || ''; } catch (_) {}
-    box.innerHTML = '<button class="icon-btn qf-btn" type="button" aria-label="What\'s new" aria-haspopup="dialog">' + Q.icon('sparkles') + '<i class="qf-dot" hidden></i></button>';
-    var btn = box.querySelector('.qf-btn'), dot = box.querySelector('.qf-dot');
+  /* How it behaves: the ✦ button in the tab bar opens it any time. It also opens by itself once per visit (after the intro video), and the "Don't Show It Again" button
+     appears 3 seconds later. After that button is pressed it stays away until you change `version` above. Feature name = English (title), explanation = Arabic (text). */
+  var FEATURES_DELAY_MS = 3000;
+  Q.popupBusy = function () { return !!document.querySelector('#features-modal.open') || !!document.getElementById('intro'); };   // popups wait for the intro video
+  function mountFeatures() {
+    var F = Q.features, KEY = 'q-features-seen', SESSION = 'q-features-shown', seen = '', shown = false;
+    try { seen = localStorage.getItem(KEY) || ''; shown = !!sessionStorage.getItem(SESSION); } catch (_) {}
+    var btn = document.getElementById('features-btn'), dot = btn && btn.querySelector('.qf-dot');
     var m = document.createElement('div'); m.className = 'qf-overlay'; m.id = 'features-modal';
     m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qf-title');
-    m.innerHTML = '<div class="qf-box"><div class="qf-head"><span class="qf-badge">' + Q.icon('sparkles') + '</span><h2 id="qf-title"></h2>' +
-      '<button class="icon-btn qf-x" type="button" aria-label="Close">' + Q.icon('x') + '</button></div><ul class="qf-list"></ul><button class="btn qf-ok" type="button">Got it</button></div>';
+    m.innerHTML = '<div class="qf-box"><div class="qf-head"><span class="qf-badge">' + Q.icon('gift') + '</span><h2 id="qf-title"></h2>' +
+      '<button class="icon-btn qf-x" type="button" aria-label="Close">' + Q.icon('x') + '</button></div><ul class="qf-list"></ul>' +
+      '<div class="qf-actions"><button class="btn qf-ok" type="button">Got it</button>' +
+      '<button class="qf-later" type="button" tabindex="-1" aria-hidden="true">Don\'t Show It Again</button></div></div>';
     document.body.appendChild(m);
     m.querySelector('#qf-title').textContent = F.title;
     var ul = m.querySelector('.qf-list');
     F.items.forEach(function (it) {
-      var li = document.createElement('li'); li.innerHTML = '<span class="qf-ico">' + Q.icon(it.icon) + '</span><div><b></b><p></p></div>';
-      var b = li.querySelector('b'), p = li.querySelector('p'); b.textContent = it.title; p.textContent = it.text; Q.lang.mark(b); Q.lang.mark(p); ul.appendChild(li);
+      var li = document.createElement('li'); li.innerHTML = '<span class="qf-ico">' + Q.icon(it.icon) + '</span><div><b dir="ltr"></b><p dir="rtl"></p></div>';
+      var b = li.querySelector('b'), p = li.querySelector('p'); b.textContent = it.title; p.textContent = it.text; Q.lang.mark(p); ul.appendChild(li);
     });
-    var opener = null;
-    function open() { opener = document.activeElement; m.classList.add('open'); setTimeout(function () { m.querySelector('.qf-ok').focus(); }, 40); }
-    function close() { m.classList.remove('open'); try { localStorage.setItem(KEY, F.version); } catch (_) {} dot.hidden = true; if (opener && opener.focus) opener.focus(); }
-    btn.addEventListener('click', open);
-    m.addEventListener('click', function (e) { if (e.target === m || e.target.closest('.qf-x') || e.target.closest('.qf-ok')) close(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && m.classList.contains('open')) close(); });
-    if (seen !== F.version) { dot.hidden = false; setTimeout(open, 700); }
+    var later = m.querySelector('.qf-later'), opener = null, timer = 0;
+    function open() {
+      opener = document.activeElement; m.classList.add('open');
+      try { sessionStorage.setItem(SESSION, '1'); } catch (_) {}
+      later.classList.remove('show'); later.setAttribute('aria-hidden', 'true'); later.tabIndex = -1;
+      timer = setTimeout(function () { later.classList.add('show'); later.removeAttribute('aria-hidden'); later.tabIndex = 0; }, FEATURES_DELAY_MS);
+      setTimeout(function () { m.querySelector('.qf-ok').focus(); }, 40);
+    }
+    function close(forever) {
+      clearTimeout(timer); m.classList.remove('open');
+      if (forever) { try { localStorage.setItem(KEY, F.version); } catch (_) {} if (dot) dot.hidden = true; }
+      if (opener && opener.focus) opener.focus();
+    }
+    Q.features.open = open;
+    if (btn) { btn.addEventListener('click', open); if (dot && seen !== F.version) dot.hidden = false; }   // dot = there is news you have not dismissed
+    m.addEventListener('click', function (e) {
+      if (e.target.closest('.qf-later')) return close(true);
+      if (e.target === m || e.target.closest('.qf-x') || e.target.closest('.qf-ok')) close(false);
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && m.classList.contains('open')) close(false); });
+    function whenFree(fn) { if (document.getElementById('intro')) return setTimeout(function () { whenFree(fn); }, 400); fn(); }
+    if (F.auto && seen !== F.version && !shown) setTimeout(function () { whenFree(open); }, 700);
   }
 
   /* ── Segmented / tab controls with roving tabindex + arrow keys ── */
@@ -634,6 +634,6 @@
     Q.bg();
     if (!document.body.hasAttribute('data-no-support')) mountSupport();   // pages with <body data-no-support> get no support button
     document.querySelectorAll('[data-theme-picker]').forEach(mountThemePicker);
-    document.querySelectorAll('[data-features]').forEach(mountFeatures);
+    if (document.body.hasAttribute('data-features')) mountFeatures();
   });
 })();
