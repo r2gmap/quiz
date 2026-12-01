@@ -182,6 +182,47 @@ body { align-items: center; }
 .option-btn.picked { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 16px -6px var(--glow); }
 .option-btn.picked .opt-letter { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .result-meta { color: var(--muted); font-size: .86rem; margin: -4px 0 14px; text-align: center; }
+
+/* ── Rating popup (shown after a finished quiz) ── */
+#rating-overlay { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: var(--bg); opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+#rating-overlay.visible { opacity: 1; visibility: visible; transition-delay: 0s; }
+#rating-popup { position: relative; overflow-y: auto; overscroll-behavior: contain; max-height: calc(100dvh - 32px); max-width: 400px; width: 100%; padding: 40px 36px 32px; text-align: center; border-radius: 28px;
+  background: linear-gradient(160deg, var(--panel) 0%, var(--bg) 140%); border: 1px solid var(--accent-line); box-shadow: 0 10px 40px rgba(0, 0, 0, .45), 0 0 50px -16px var(--glow);
+  transform: translateY(48px); opacity: 0; transition: transform .4s cubic-bezier(.34, 1.56, .64, 1), opacity .3s; }
+#rating-overlay.visible #rating-popup { transform: none; opacity: 1; }
+.rating-emoji { display: block; font-size: 3rem; margin-bottom: 10px; }
+#rating-popup h2 { font-size: 1.32rem; margin-bottom: 6px; }
+#rating-popup .sub { font-size: .86rem; color: var(--muted); margin-bottom: 24px; }
+.rating-section-label { font-size: .71rem; font-weight: 600; color: var(--accent); margin-bottom: 12px; text-align: left; text-transform: uppercase; letter-spacing: .08em; }
+#star-row { display: flex; justify-content: center; gap: 8px; margin-bottom: 6px; }
+.star { width: 44px; height: 44px; display: grid; place-items: center; color: var(--line-strong); transition: color .2s, transform .25s var(--ease); }
+.star .ic { width: 34px; height: 34px; }
+.star.hovered { color: #f6c90e; transform: scale(1.25) translateY(-2px); }
+.star.selected { color: #f6c90e; transform: scale(1.15); }
+.star.hovered .ic, .star.selected .ic { fill: currentColor; }
+#rating-star-label { font-size: .76rem; color: #f6c90e; min-height: 20px; margin-bottom: 8px; }
+.rating-divider { width: 100%; height: 1px; background: linear-gradient(90deg, transparent, var(--accent-line), transparent); margin: 18px 0; }
+#rating-suggestion { width: 100%; min-height: 92px; padding: 12px 14px; margin-bottom: 20px; resize: none; border-radius: 14px; background: var(--field);
+  border: 1px solid var(--line); color: var(--text); font: inherit; font-size: .87rem; text-align: start; outline: 0; transition: border-color .3s; }
+#rating-suggestion:focus { border-color: var(--accent-line); }
+#rating-submit-btn { width: 100%; padding: 0 32px; min-height: 48px; }
+#rating-close-btn { position: absolute; top: 14px; right: 16px; width: 34px; height: 34px; border-radius: 9px; }
+#rating-close-btn:hover { transform: rotate(90deg); }
+#rating-thankyou { display: none; flex-direction: column; align-items: center; gap: 12px; padding: 16px 0; }
+.ty-emoji { font-size: 3.4rem; }
+.ty-title { font-size: 1.15rem; font-weight: 700; }
+.app-q { font-size: .92rem; margin-bottom: 12px; }
+#app-choice { display: flex; justify-content: center; gap: 10px; }
+.app-opt { min-width: 96px; min-height: 42px; padding: 0 22px; border-radius: 50px; background: var(--surface); border: 1px solid var(--line-strong); color: var(--muted); font-size: .9rem;
+  transition: color .25s, border-color .25s, background-color .25s, transform .25s var(--ease), box-shadow .25s; }
+.app-opt:hover { color: var(--accent); border-color: var(--accent-line); }
+.app-opt[aria-checked="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 16px var(--glow); }
+.rating-note { margin-top: 12px; font-size: .72rem; color: var(--muted); }
+.star { transition: color .3s ease, transform .3s var(--ease); }
+.star.hovered { transform: scale(1.15) translateY(-1px); }
+.app-opt { transition: transform .3s var(--ease), box-shadow .3s var(--ease), background-color .3s ease, border-color .3s ease, color .3s ease; }
+@media (hover: hover) { .app-opt:hover { color: var(--accent); border-color: var(--accent-line); transform: translateY(-1px); } }
 </style>
 </head>
 <body data-no-support>
@@ -252,6 +293,42 @@ body { align-items: center; }
     <div class="resume-actions">
       <button class="btn" id="resume-continue" type="button" dir="auto">هكمل</button>
       <button class="btn btn-ghost" id="resume-restart" type="button" dir="auto">هبدأ من الأول</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ ### RATING POPUP — change its texts here (it opens on the results screen of every finished quiz until the user rates) ═══ -->
+
+<div id="rating-overlay" role="dialog" aria-modal="true" aria-labelledby="rating-title">
+  <div id="rating-popup">
+    <button class="icon-btn" id="rating-close-btn" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <div id="rating-form-content">
+      <span class="rating-emoji" aria-hidden="true">⭐</span>
+      <h2 id="rating-title">Feedback</h2>
+      <p class="sub">تقييمك بيفرق و مش بيظهر انت مين </p>
+      <div class="rating-section-label">Your Rating</div>
+      <div id="star-row" role="group" aria-label="Rating">
+        <button class="star" data-value="1" aria-label="1 star"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg></button>
+        <button class="star" data-value="2" aria-label="2 stars"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg></button>
+        <button class="star" data-value="3" aria-label="3 stars"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg></button>
+        <button class="star" data-value="4" aria-label="4 stars"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg></button>
+        <button class="star" data-value="5" aria-label="5 stars"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg></button>
+      </div>
+      <p id="rating-star-label" aria-live="polite"></p>
+      <div class="rating-divider"></div>
+      <p class="app-q" dir="auto">عايز الموقع ده يكون تطبيق موبايل؟</p>
+      <div id="app-choice" role="radiogroup" aria-label="Mobile app">
+        <button class="app-opt" type="button" role="radio" aria-checked="false" data-value="yes">ايوة</button>
+        <button class="app-opt" type="button" role="radio" aria-checked="false" data-value="no">لأ</button>
+      </div>
+      <div class="rating-divider"></div>
+      <div class="rating-section-label">Suggestions &amp; Feedback</div>
+      <textarea id="rating-suggestion" dir="auto" placeholder="Write Anything — Ideas, Issues, Or Just Say Hi 👋" rows="3" aria-label="Suggestions and feedback"></textarea>
+      <button class="btn" id="rating-submit-btn" disabled>Submit</button>
+    </div>
+    <div id="rating-thankyou">
+      <span class="ty-emoji" aria-hidden="true">✅</span>
+      <p class="ty-title">Thanks For Your Feedback!</p>
     </div>
   </div>
 </div>
@@ -11706,6 +11783,7 @@ function finish() {
     if (p < 1) requestAnimationFrame(tick); else setTimeout(revealDetails, 300);
   })(t0);
   window.scrollTo(0, 0);
+  if (window.showFeedback) setTimeout(window.showFeedback, 2600);   // ### FEEDBACK — after any finished quiz (the popup does nothing for users who already rated)
 }
 
 function revealDetails() {
@@ -11724,6 +11802,143 @@ function revealDetails() {
   }
   $('result-screen').classList.add('revealed');
 }
+
+// ══════════ ### FEEDBACK POPUP — logic (texts & stars are in the #rating-overlay HTML above) ══════════
+// Rating + mobile-app answer + suggestion → Formspree.  Device / browser info → Telegram (same bot as Support), linked by the same id.
+// It opens ~2.5 s after the results of ANY finished quiz appear. Rated users never see it again; the others see it again after their next quiz.
+// It closes by itself after 8 s of no activity (it waits while the user is typing).
+// ### RATING — where rating answers are sent (Formspree link)
+const RATING_FORM_LINK = 'https://formspree.io/f/maqljdkg';
+(function () {
+  if (!document.getElementById('rating-overlay')) return;   // the popup is switched off in the HTML → nothing to set up
+  const STORAGE_KEY = 'quizzes_user_rated_v2';
+  if (localStorage.getItem(STORAGE_KEY)) { document.getElementById('rating-overlay').remove(); return; }
+
+  const AUTO_CLOSE_MS = 8000;
+  const overlay = document.getElementById('rating-overlay');
+  const popup = document.getElementById('rating-popup');
+  const closeBtn = document.getElementById('rating-close-btn');
+  const stars = document.querySelectorAll('#star-row .star');
+  const appBtns = document.querySelectorAll('#app-choice .app-opt');
+  const submitBtn = document.getElementById('rating-submit-btn');
+  const suggestion = document.getElementById('rating-suggestion');
+  const formContent = document.getElementById('rating-form-content');
+  const thankYou = document.getElementById('rating-thankyou');
+  const starLabel = document.getElementById('rating-star-label');
+  const starLabels = ['Poor 😕', 'Fair 🙂', 'Good 👍', 'Great 😊', 'Excellent! 🎉'];
+  let selectedRating = 0, selectedApp = '', lastFocus = null, idleTimer = 0, submitted = false;
+
+  popup.querySelectorAll('.app-q, .rating-note').forEach(el => Q.lang.mark(el));
+
+  // 8 s countdown — restarts on every touch / key press, and never closes while the user is writing
+  function armTimer() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (!overlay.classList.contains('visible') || submitted) return;
+      if (document.activeElement === suggestion || suggestion.value.trim()) return armTimer();
+      closePopup();
+    }, AUTO_CLOSE_MS);
+  }
+  ['pointerdown', 'touchstart', 'keydown', 'input', 'focusin', 'wheel'].forEach(ev =>
+    popup.addEventListener(ev, () => { if (!submitted) armTimer(); }, { passive: true }));
+
+  window.showFeedback = () => { lastFocus = document.activeElement; overlay.classList.add('visible'); closeBtn.focus(); armTimer(); };   // called by finish()
+  function closePopup() { clearTimeout(idleTimer); overlay.classList.remove('visible'); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+  function refreshSubmit() { submitBtn.disabled = !(selectedRating > 0 && suggestion.value.trim().length >= 3); }
+  function paint() { stars.forEach(s => s.classList.toggle('selected', +s.dataset.value <= selectedRating)); }
+
+  closeBtn.addEventListener('click', closePopup);
+  overlay.addEventListener('click', e => { if (e.target === overlay) closePopup(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && overlay.classList.contains('visible')) closePopup(); });
+  suggestion.addEventListener('input', refreshSubmit);
+
+  stars.forEach(star => {
+    const val = +star.dataset.value;
+    star.addEventListener('mouseenter', () => stars.forEach(s => s.classList.toggle('hovered', +s.dataset.value <= val)));
+    star.addEventListener('mouseleave', () => { stars.forEach(s => s.classList.remove('hovered')); paint(); });
+    star.addEventListener('click', () => {
+      selectedRating = val; stars.forEach(s => s.classList.remove('hovered')); paint();
+      starLabel.textContent = starLabels[val - 1];
+      refreshSubmit();
+    });
+  });
+
+  appBtns.forEach(b => b.addEventListener('click', () => {
+    selectedApp = b.dataset.value;
+    appBtns.forEach(x => x.setAttribute('aria-checked', String(x === b)));
+  }));
+
+  // Device / browser info (sent to Telegram only)
+  function getDeviceInfo() {
+    const n = navigator, ua = n.userAgent || '', d = n.userAgentData;
+    const m = re => { const r = ua.match(re); return r ? r[1] : ''; };
+    let browser = 'Unknown';
+    if (/EdgA?\/|Edg\//.test(ua)) browser = 'Edge ' + m(/Edg(?:A)?\/([\d.]+)/);
+    else if (/OPR\/|OPiOS\//.test(ua)) browser = 'Opera ' + m(/(?:OPR|OPiOS)\/([\d.]+)/);
+    else if (/SamsungBrowser\//.test(ua)) browser = 'Samsung Internet ' + m(/SamsungBrowser\/([\d.]+)/);
+    else if (/FxiOS\/|Firefox\//.test(ua)) browser = 'Firefox ' + m(/(?:FxiOS|Firefox)\/([\d.]+)/);
+    else if (/CriOS\/|Chrome\//.test(ua)) browser = 'Chrome ' + m(/(?:CriOS|Chrome)\/([\d.]+)/);
+    else if (/Safari\//.test(ua)) browser = 'Safari ' + m(/Version\/([\d.]+)/);
+    if (/FBAN|FBAV|Instagram|Telegram|Line\/|; wv\)/i.test(ua)) browser += ' (in-app browser)';
+
+    const iPadOS = /Macintosh/.test(ua) && n.maxTouchPoints > 1;
+    let os = 'Unknown';
+    if (/Android/.test(ua)) os = 'Android ' + m(/Android ([\d.]+)/);
+    else if (/iPhone|iPad|iPod/.test(ua)) os = 'iOS ' + m(/OS ([\d_]+)/).replace(/_/g, '.');
+    else if (iPadOS) os = 'iPadOS';
+    else if (/Windows NT/.test(ua)) os = 'Windows ' + m(/Windows NT ([\d.]+)/);
+    else if (/Mac OS X/.test(ua)) os = 'macOS ' + m(/Mac OS X ([\d_.]+)/).replace(/_/g, '.');
+    else if (/CrOS/.test(ua)) os = 'ChromeOS';
+    else if (/Linux/.test(ua)) os = 'Linux';
+
+    const type = (/iPad|Tablet/.test(ua) || iPadOS || (/Android/.test(ua) && !/Mobile/.test(ua))) ? 'Tablet'
+      : (/Mobi|iPhone|Android/.test(ua) || (d && d.mobile)) ? 'Mobile' : 'Desktop';
+    let uaModel = m(/Android [\d.]+; ([^;)]+)/); if (uaModel === 'K') uaModel = '';
+    if (!uaModel && /iPhone/.test(ua)) uaModel = 'iPhone';
+    if (!uaModel && /iPad/.test(ua)) uaModel = 'iPad';
+
+    const build = hv => {
+      const model = (hv && hv.model) || uaModel;
+      const osFinal = (/^Android/.test(os) && hv && hv.platformVersion) ? 'Android ' + hv.platformVersion : os;
+      let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (_) {}
+      return [
+        'Browser: ' + browser,
+        'OS: ' + osFinal,
+        'Device: ' + type + (model ? ' — ' + model : ''),
+        'Screen: ' + screen.width + '×' + screen.height + ' @' + (window.devicePixelRatio || 1) + 'x (viewport ' + innerWidth + '×' + innerHeight + ')',
+        'Language: ' + (n.language || ''),
+        'Timezone: ' + tz,
+        'Style: ' + (document.documentElement.dataset.theme || 'default'),
+        'Page: ' + location.pathname,
+        'UA: ' + ua.slice(0, 300)
+      ].join('\n');
+    };
+    if (d && d.getHighEntropyValues) {
+      return Promise.race([d.getHighEntropyValues(['model', 'platformVersion']), new Promise(r => setTimeout(() => r({}), 1500))])
+        .then(build, () => build({}));
+    }
+    return Promise.resolve(build({}));
+  }
+
+  submitBtn.addEventListener('click', () => {
+    if (selectedRating === 0) return;
+    submitted = true; clearTimeout(idleTimer);
+    submitBtn.disabled = true; submitBtn.textContent = 'Sending…';
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const payload = {
+      id,
+      rating: selectedRating + ' / 5',
+      mobile_app: selectedApp === 'yes' ? 'Yes' : selectedApp === 'no' ? 'No' : '(no answer)',
+      suggestion: suggestion.value.trim() || '(no suggestion)',
+      style: document.documentElement.dataset.theme || 'default'
+    };
+    // device info → Telegram (never blocks or breaks the rating)
+    try { if (Q.tgSend) getDeviceInfo().then(info => Q.tgSend('⭐ Feedback #' + id + ' — device info\n\n' + info)).catch(() => {}); } catch (_) {}
+    const done = () => { localStorage.setItem(STORAGE_KEY, selectedRating); formContent.style.display = 'none'; thankYou.style.display = 'flex'; setTimeout(closePopup, 15000); };
+    fetch(RATING_FORM_LINK, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(payload) })
+      .then(done).catch(done);
+  });
+})();
 
 // Keyboard: A–F or 1–6 picks an answer, Esc closes the explanation
 document.addEventListener('keydown', e => {
