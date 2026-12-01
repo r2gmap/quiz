@@ -557,7 +557,13 @@ h1.ar, h2.ar, h3.ar, h4.ar, b.ar, strong.ar, .bubble strong { font-weight: 700; 
 .qf-ico .ic { width: 17px; height: 17px; }
 .qf-list b { display: block; font-size: .94rem; font-weight: 600; margin-bottom: 2px; }
 .qf-list p { color: var(--muted); font-size: .86rem; line-height: 1.6; }
+.qf-actions { display: grid; gap: 8px; }
 .qf-ok { width: 100%; }
+.qf-list b, .qf-list p[dir="rtl"] { text-align: start; }
+.qf-later { min-height: 40px; border-radius: 12px; font-size: .86rem; color: var(--muted); background: transparent; border: 1px dashed var(--line-strong); cursor: pointer;
+  opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity .45s ease, transform .45s var(--ease), color .3s ease, border-color .3s ease; }
+.qf-later.show { opacity: 1; transform: none; pointer-events: auto; }
+@media (hover: hover) { .qf-later.show:hover { color: var(--text); border-color: var(--accent-line); } }
 @media (max-width: 640px) {   /* 4 tabs on a phone: icons only, and the top bar gives the middle the free space */
   .topbar-in:has(.seg-4) { grid-template-columns: auto 1fr auto; }
   .seg-4 { justify-self: center; }
