@@ -406,8 +406,8 @@
     items: [
       { icon: 'zap', title: 'Quick Review', text: 'اختبر نفسك بأسئلة متنوعة من كل كويزات المادة — تمرين عادي أو امتحان بتايمر.' },
       { icon: 'star', title: 'Save Questions', text: 'دوس على النجمة في أي سؤال وهتلاقيه محفوظ في تاب Saved.' },
-      { icon: 'history', title: 'Resume & Back', text: 'أي كويز مخلصتوش بتكمّله من السؤال اللي وقفت عنده، وتقدر ترجع للسؤال اللي فات.' },
-      { icon: 'flame', title: 'Daily Streak', text: '' }
+      { icon: 'flame', title: 'Daily Streak', text: 'جاوب على سؤال كل يوم وخلّي الشعلة منوّرة.' },
+      { icon: 'history', title: 'Resume & Back', text: 'أي كويز مخلصتوش بتكمّله من السؤال اللي وقفت عنده، وتقدر ترجع للسؤال اللي فات.' }
     ]
   };
   /* How it behaves: the ✦ button in the tab bar opens it any time. It also opens by itself once per visit (after the intro video), and the "Don't Show It Again" button
@@ -627,6 +627,36 @@
         .finally(function () { send.disabled = false; });
     }
   }
+
+  /* ═══════════════════════════════════════════════════════════════════════
+     ### FULL SCREEN — like pressing F11.
+     Browsers never allow full screen without a real touch / click / key press, so it starts on the FIRST tap, click or key of each page (not before).
+     It keeps coming back on the next pages while the visitor stays in it. When the visitor leaves it (Esc, F11, the exit button) it stays OFF for good.
+     Set FULLSCREEN_ON_FIRST_TAP = false to switch the whole thing off. (iPhone Safari does not offer full screen to websites, so nothing happens there.)
+     ═══════════════════════════════════════════════════════════════════════ */
+  var FULLSCREEN_ON_FIRST_TAP = true;
+  (function () {
+    var KEY = 'q-fullscreen', de = document.documentElement;
+    var req = de.requestFullscreen || de.webkitRequestFullscreen || de.msRequestFullscreen;
+    if (!FULLSCREEN_ON_FIRST_TAP || Q.embed || !req || document.fullscreenEnabled === false || document.webkitFullscreenEnabled === false) return;
+    function get() { try { return localStorage.getItem(KEY); } catch (_) { return null; } }
+    function set(v) { try { localStorage.setItem(KEY, v); } catch (_) {} }
+    if (get() === '0') return;                                      // the visitor turned it off
+    var entered = false, leaving = false, EVENTS = ['pointerup', 'pointerdown', 'touchend', 'keydown', 'click'];
+    function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement; }
+    window.addEventListener('pagehide', function () { leaving = true; });
+    window.addEventListener('beforeunload', function () { leaving = true; });
+    function onChange() { if (entered && !fsEl() && !leaving) { set('0'); EVENTS.forEach(function (n) { document.removeEventListener(n, go, true); }); } }   // the visitor left full screen
+    document.addEventListener('fullscreenchange', onChange); document.addEventListener('webkitfullscreenchange', onChange);
+    function ok() { if (entered) return; entered = true; set('1'); EVENTS.forEach(function (n) { document.removeEventListener(n, go, true); }); }
+    function go(e) {
+      if (entered || (e.type === 'keydown' && (e.key === 'Escape' || e.key === 'F11'))) return;
+      var p; try { p = req.call(de); } catch (_) { return; }
+      if (p && p.then) p.then(ok, function () {});                 // refused (not a real tap) → wait for the next one
+      else setTimeout(function () { if (fsEl()) ok(); }, 300);     // older WebKit: no promise, check afterwards
+    }
+    EVENTS.forEach(function (n) { document.addEventListener(n, go, { capture: true, passive: true }); });
+  })();
 
   document.addEventListener('DOMContentLoaded', function () {
     syncThemeUI();
