@@ -37,6 +37,8 @@
         { id: "organic4", title: "Quiz IV", desc: "Pyrrole", q: 18 },
         { id: "organic5", title: "Quiz V", desc: "Furan & Thiophene", q: 18 },
         { id: "organic6", title: "Quiz VI", desc: "Indole & Isoindole", q: 17 },
+        { id: "organic7", title: "Quiz VII", desc: "IR Theory & Instrumentation", q: 11 },
+        // { id: "organic8", title: "Quiz VIII", desc: "IR Interpretation", q: 0 },
       ],
       notes: ["Why E.S.R on pyridine is difficult: Due to the deactivating effect of the Nitrogen atom","Why electrophiles do not attack positions 2, 4, and 6:  Due to the deactivation effect exerted by Nitrogen on these specific positions","Friedel-Crafts (F.C) reactions:  Do not occur for pyridine because of the deactivating effect of Nitrogen.","Pyridine is a basic compound: It has a localized lone pair lying in an sp^2 orbital, while the $\pi$ electrons lie in a $2pz$ orbital; therefore, they are perpendicular to each other, leaving the lone pair free for protonation.","Piperidine is more basic than pyridine:Piperidine's lone pair is found in an $sp^3$ orbital, whereas pyridine's lone pair is present in an sp^2 orbital "]
     },
@@ -46,6 +48,7 @@
       icon: "atom",
       subtitle: "",
       quizzes: [
+        { id: "biochemistry-qs", title: "Question Bank", desc: "All End-of-Lecture Questions", q: 165 },
         { id: "biochemistry0", title: "Quiz 1 Online Dr.Eman", desc: "Biochemistry Quiz 1", q: 10 },
         { id: "biochemistry00", title: "Quiz 2 Online Dr.Eman", desc: "Biochemistry Quiz 2", q: 10 },
         { id: "biochemistry1", title: "Quiz I", desc: "Carbohydrates 1", q: 45 },
@@ -65,6 +68,9 @@
         { id: "pharmacology2", title: "Quiz II", desc: "Absorption", q: 27 },
         { id: "pharmacology3", title: "Quiz III", desc: "Distribution", q: 27 },
         { id: "pharmacology4", title: "Quiz IV", desc: "Metabolism", q: 30 },
+        { id: "pharmacology5", title: "Quiz V", desc: "Drug Excretion & Elimination Kinetics", q: 24 },
+        { id: "pharmacology6", title: "Quiz VI", desc: "Pharmacodynamics", q: 28 },
+        { id: "pharmacology7", title: "Quiz VII", desc: "Mechanisms of Drug A. & Types of Antagonism", q: 28 },
       ],
       notes: []
     },
@@ -78,6 +84,7 @@
         { id: "ceutics2", title: "Quiz II", desc: "Colloids 2", q: 41 },
         { id: "ceutics3", title: "Quiz III", desc: "Calculation 1", q: 29 },
         { id: "ceutics4", title: "Quiz IV", desc: "Calculation 2", q: 23 },
+        { id: "ceutics5", title: "Quiz V", desc: "Emulsions", q: 28 },
       ],
       notes: []
     },
@@ -95,6 +102,8 @@
         { id: "physiology2", title: "Quiz II", desc: "Circulation 1", q: 43 },
         { id: "physiology3", title: "Quiz III", desc: "Circulation 2", q: 13 },
         { id: "physiology4", title: "Quiz IV", desc: "Respiratory System", q: 28 },
+        { id: "physiology5", title: "Quiz V", desc: "Digestive System", q: 19 },
+        { id: "physiology6", title: "Quiz VI", desc: "Endocrine System", q: 21 },
       ],
       notes: []
     },
